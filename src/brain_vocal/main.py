@@ -31,6 +31,13 @@ def parse(argv=None):
     return p.parse_args(argv)
 
 
+def wait_ready(ready, processes):
+    while not ready.wait(0.2):
+        if any(p.poll() is not None for p in processes):
+            return False
+    return True
+
+
 def show(text):
     print("\r\033[K" + text, flush=True)
 
@@ -49,11 +56,11 @@ class Conversation:
         self.mailbox = queue.Queue()
         self.waiting = None
         self.turn = {"cancelled": False}
+        self.stopped = threading.Event()
         self.agents_running = 0
         self.lock = threading.Lock()
         self.sentence = turns.Sentence(args.silence, args.silence_incomplete)
         self.ids = itertools.count(1)
-        self.ended_at = 0.0
         self.audio = None
 
     def start_voice(self):
@@ -73,7 +80,8 @@ class Conversation:
         threading.Thread(target=self.voice_events, args=(ready,), daemon=True).start()
         if self.audio:
             threading.Thread(target=self.audio_events, daemon=True).start()
-        ready.wait()
+        if not wait_ready(ready, [p for p in (self.voice, self.audio) if p]):
+            raise SystemExit("La voix n'a pas démarré : vérifie la voix de config.toml, l'accès au micro et le réseau au premier lancement.")
 
     def voice_events(self, ready):
         for line in self.voice.stdout:
@@ -119,24 +127,29 @@ class Conversation:
 
     def answer(self):
         while True:
-            kind, text, message = self.mailbox.get()
-            # An agent's result waits until the user has finished speaking.
+            kind, text, message, turn, ended_at = self.mailbox.get()
             while kind == "agent" and self.sentence.pending():
                 time.sleep(0.2)
-            self.turn = turn = {"cancelled": False}
+            if turn["cancelled"]:
+                continue
+            self.turn = turn
             ident = next(self.ids)
             if kind == "user":
-                self.sent_at[ident] = self.ended_at
+                self.sent_at[ident] = ended_at
                 message = prompt.user_turn(text, paul.memo(text, self.session, self.cfg.data))
-            self.chat.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": message}}) + "\n")
-            self.chat.stdin.flush()
-            buffer, said = "", 0
+            try:
+                self.chat.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": message}}) + "\n")
+                self.chat.stdin.flush()
+            except BrokenPipeError:
+                return self.interlocutor_gone()
+            buffer, said, ended = "", 0, False
             for line in self.chat.stdout:
                 try:
                     o = json.loads(line)
                 except ValueError:
                     continue
                 if o.get("type") == "result":
+                    ended = True
                     break
                 delta = o.get("event", {}).get("delta", {}) if o.get("type") == "stream_event" else {}
                 if delta.get("type") != "text_delta":
@@ -149,38 +162,58 @@ class Conversation:
                     continue
                 sentences, said = stream.ready_sentences(spoken, said)
                 for s in sentences:
-                    self.speak(s, ident)
+                    self.speak(s, ident, turn)
+            if not ended:
+                return self.interlocutor_gone()
             final = stream.final(buffer)
             if turn["cancelled"]:
                 continue
             if final.get("action") == "delegate" and kind == "user":
-                self.speak("Je m'en occupe.", ident)
+                self.speak("Je m'en occupe.", ident, turn)
                 self.journal.write("claude", "Je m'en occupe.")
                 threading.Thread(target=self.delegate, args=(str(final.get("task") or text), final.get("model"), final.get("subject")),
                                  daemon=True).start()
                 continue
             rest = str(final.get("text", ""))[said:].strip()
             if rest:
-                self.speak(rest, ident)
+                self.speak(rest, ident, turn)
             self.journal.write("claude", str(final.get("text", "")))
 
-    def speak(self, text, ident):
-        self.waiting = None
-        show("Réponse : " + text)
-        self.say(text, ident)
+    def speak(self, text, ident, turn):
+        with self.lock:
+            if turn["cancelled"]:
+                return
+            self.waiting = None
+            show("Réponse : " + text)
+            self.say(text, ident)
+
+    def post(self, kind, text, message, ended_at=0.0):
+        turn = {"cancelled": False}
+        self.mailbox.put((kind, text, message, turn, ended_at))
+        return turn
+
+    def interlocutor_gone(self):
+        show("   [l'interlocuteur s'est arrêté]")
+        self.stopped.set()
 
     def delegate(self, task, model, subject):
+        session = str(uuid.uuid4())
         with self.lock:
             self.agents_running += 1
-        show(f"   [agent {model} lancé : {task[:90]}]")
-        self.journal.write("tool", f"Agent {model} lancé : {task}")
-        t0 = time.monotonic()
-        result = agents.run(task, model, agents.folder(subject, self.cfg.data))
-        show(f"   [agent {model} terminé en {time.monotonic() - t0:.0f} s]")
-        self.journal.write("tool", f"Résultat de l'agent : {result}")
-        self.mailbox.put(("agent", result, prompt.agent_turn(task, result)))
-        with self.lock:
-            self.agents_running -= 1
+        try:
+            show(f"   [agent {model} lancé, session {session} : {task[:90]}]")
+            self.journal.write("tool", f"Agent {model} lancé (session {session}) : {task}")
+            t0 = time.monotonic()
+            try:
+                result = agents.run(task, model, agents.folder(subject, self.cfg.data), session)
+            except OSError as e:
+                result = f"L'agent a échoué : {e}"
+            show(f"   [agent {model} terminé en {time.monotonic() - t0:.0f} s, session {session}]")
+            self.journal.write("tool", f"Résultat de l'agent (session {session}) : {result}")
+            self.post("agent", result, prompt.agent_turn(task, result))
+        finally:
+            with self.lock:
+                self.agents_running -= 1
 
     def blocks(self, ear_module):
         blocks = queue.Queue()
@@ -218,33 +251,42 @@ class Conversation:
         blocks = self.blocks(ear_module)
         print("\nJe t'écoute." + (" Tu peux me couper la parole." if self.barge_in else " Je ne t'entends pas pendant que je parle.")
               + " Ctrl+C pour arrêter.\n", flush=True)
-        while (block := blocks.get()) is not None:
+        while not self.stopped.is_set() and (block := blocks.get()) is not None:
             if not self.barge_in and (self.speaking.is_set() or time.monotonic() - self.speech_end < 0.3):
                 block = ear_module.SILENCE
             piece, vad = ear.step(block)
             if piece:
-                if not self.sentence.pending() and self.waiting:
-                    self.sentence.resume(self.waiting)
-                    self.waiting = None
-                    self.turn["cancelled"] = True
-                    show("   [tu continues ta phrase]")
-                if self.barge_in and self.speaking.is_set():
-                    self.stop_voice()
-                    self.turn["cancelled"] = True
-                    self.speaking.clear()
-                    show("   [tu m'as coupé]")
+                self.on_piece(piece)
             print("\r\033[KToi : " + (self.sentence.pending() + (piece or ""))[-110:], end="", flush=True)
             if (text := self.sentence.step(piece, vad)) is not None:
-                show("Toi : " + text)
-                self.journal.write("user", text)
-                self.ended_at = time.monotonic() - self.sentence.last_silence
-                self.waiting = text
-                self.mailbox.put(("user", text, text))
+                self.on_sentence(text)
+
+    # The sentence goes on: what was sent of it, and its answer if one has started, are dropped.
+    def on_piece(self, piece):
+        with self.lock:
+            waiting, self.waiting = self.waiting, None
+            if not self.sentence.pending() and waiting:
+                text, turn = waiting
+                turn["cancelled"] = True
+                self.sentence.resume(text)
+                show("   [tu continues ta phrase]")
+            if self.barge_in and self.speaking.is_set():
+                self.turn["cancelled"] = True
+                self.stop_voice()
+                self.speaking.clear()
+                show("   [tu m'as coupé]")
+
+    def on_sentence(self, text):
+        show("Toi : " + text)
+        self.journal.write("user", text)
+        turn = self.post("user", text, text, time.monotonic() - self.sentence.last_silence)
+        with self.lock:
+            self.waiting = (text, turn)
 
     def close(self):
         if getattr(self, "mic", None):
             self.mic.stop()
-        if self.args.file:
+        if self.args.file and not self.stopped.is_set():
             time.sleep(5)
             while self.agents_running or not self.mailbox.empty() or self.speaking.is_set():
                 time.sleep(0.2)

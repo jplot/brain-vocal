@@ -48,6 +48,7 @@ def ready_sentences(text: str, said: int) -> tuple[list[str], int]:
 
 def final(buffer: str) -> dict:
     try:
-        return json.loads(buffer.strip().removeprefix("```json").removesuffix("```").strip())
+        found = json.loads(buffer.strip().removeprefix("```json").removesuffix("```").strip())
     except ValueError:
-        return {"action": "reply", "text": buffer.strip()}
+        found = None
+    return found if isinstance(found, dict) else {"action": "reply", "text": buffer.strip()}

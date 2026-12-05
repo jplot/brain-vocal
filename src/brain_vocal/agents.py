@@ -20,9 +20,9 @@ def folder(subject: str | None, data: Path) -> Path:
 
 
 # --safe-mode leaves out the user's settings, so no allow rule of theirs can widen a read-only agent.
-def run(task: str, model: str, cwd: Path) -> str:
+def run(task: str, model: str, cwd: Path, session: str) -> str:
     model = model if model in ("haiku", "sonnet", "opus") else "sonnet"
-    cmd = ["claude", "-p", task, "--safe-mode", "--model", model, "--permission-mode", "dontAsk",
+    cmd = ["claude", "-p", task, "--session-id", session, "--safe-mode", "--model", model, "--permission-mode", "dontAsk",
            "--tools", "Read,Grep,Glob,Bash", "--allowedTools", *READ, "--append-system-prompt", INSTRUCTIONS]
     try:
         done = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600)
