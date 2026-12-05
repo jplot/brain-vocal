@@ -5,6 +5,7 @@ class Sentence:
     def __init__(self, silence: float, incomplete: float):
         self.silence, self.incomplete = silence, incomplete
         self.text, self.quiet = "", 0
+        self.last_silence = 0.0
 
     def pending(self) -> str:
         return self.text.strip()
@@ -25,5 +26,6 @@ class Sentence:
         finished = text[-1] in ".?!…"
         if finished and (quiet >= self.silence and vad > 0.5 or quiet >= 2 * self.silence) or quiet >= self.incomplete:
             self.text, self.quiet = "", 0
+            self.last_silence = quiet
             return text
         return None

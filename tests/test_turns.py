@@ -51,3 +51,11 @@ def test_resume_continues_the_sentence_already_sent():
     s.step(" Plex", 0.9)
     s.step(" ?", 0.9)
     assert [s.step(None, 0.9) for _ in range(10)][-1] == "full du Plex ?"
+
+
+def test_last_silence_dates_the_end_of_speech():
+    s = Sentence(silence=0.8, incomplete=2.5)
+    s.step(" Bonjour.", 0.9)
+    while s.step(None, 0.9) is None:
+        pass
+    assert round(s.last_silence, 2) == 0.8
