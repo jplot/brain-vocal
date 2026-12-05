@@ -70,11 +70,11 @@ class Conversation:
                 os.mkfifo(fifo, 0o600)
             with resources.as_file(resources.files("brain_vocal") / "audio.swift") as src:
                 program = audio.build(src, self.cfg.data / "audio")
-            self.audio = subprocess.Popen([str(program), str(fifo)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.audio = subprocess.Popen([str(program), str(fifo)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, process_group=0)
         with resources.as_file(resources.files("brain_vocal") / "voice.py") as script:
             cmd = ["uv", "run", "--quiet", "--script", str(script), "--voice", self.args.voice or self.cfg.voice]
         cmd += (["--wav", self.args.wav] if self.args.wav else []) + (["--fifo", str(fifo)] if self.aec else [])
-        self.voice = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.voice = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, process_group=0)
         print("Chargement de la voix…", flush=True)
         ready = threading.Event()
         threading.Thread(target=self.voice_events, args=(ready,), daemon=True).start()
@@ -294,6 +294,8 @@ class Conversation:
             time.sleep(8)
             while self.speaking.is_set():
                 time.sleep(0.2)
+        if self.speaking.is_set():
+            self.stop_voice()
         self.voice.stdin.close()
         self.voice.wait(timeout=20)
         if self.audio:

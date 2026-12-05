@@ -1,4 +1,5 @@
 import json
+import os
 import queue
 import subprocess
 import threading
@@ -19,6 +20,12 @@ class FakeVoice:
 
     def flush(self):
         pass
+
+    def close(self):
+        pass
+
+    def wait(self, timeout=None):
+        return 0
 
     def said(self):
         return [l["text"] for l in self.lines if "text" in l]
@@ -48,6 +55,9 @@ class FakeChat:
 
     def flush(self):
         pass
+
+    def terminate(self):
+        self.out.put(None)
 
     def lines(self):
         while (line := self.out.get()) is not None:
@@ -154,3 +164,30 @@ def test_agent_session_is_named_shown_and_journaled(conv, monkeypatch, tmp_path)
     session = seen["cmd"][seen["cmd"].index("--session-id") + 1]
     tool = [l["text"] for l in journal(tmp_path) if l["role"] == "tool"]
     assert len(tool) == 2 and all(session in t for t in tool)
+
+
+def test_ctrl_c_from_the_terminal_reaches_neither_the_voice_nor_the_audio(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(main.audio, "build", lambda src, out: out)
+    started, real = [], subprocess.Popen
+
+    def popen(cmd, **kw):
+        started.append(real(["sh", "-c", 'echo \'{"ev": "ready"}\'; cat >/dev/null'], **kw))
+        return started[-1]
+
+    monkeypatch.setattr(main.subprocess, "Popen", popen)
+    c = main.Conversation(main.parse([]))
+    c.start_voice()
+    try:
+        assert len(started) == 2
+        assert all(os.getpgid(p.pid) != os.getpgrp() for p in started)
+    finally:
+        for p in started:
+            p.kill()
+
+
+def test_closing_while_the_voice_speaks_stops_it(conv):
+    c = conv(FakeChat(), "--headphones")
+    c.speaking.set()
+    c.close()
+    assert c.voice.lines == [{"stop": True}]
