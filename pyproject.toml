@@ -1,0 +1,24 @@
+[project]
+name = "brain-vocal"
+version = "0.1.0"
+description = "A full-duplex voice conversation that hands work to Claude Code agents"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "huggingface_hub",
+    "moshi_mlx==0.2.12",
+    "numpy",
+    "rustymimi",
+    "sentencepiece",
+    "sounddevice",
+]
+
+[project.scripts]
+brain-vocal = "brain_vocal.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["pytest"]
