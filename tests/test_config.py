@@ -1,6 +1,6 @@
 import stat
 
-from brain_vocal import config
+from paul_voice import config
 
 
 def test_defaults_without_file(tmp_path):
@@ -22,5 +22,5 @@ def test_reads_toml(tmp_path, monkeypatch):
 def test_data_dir_is_private(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     d = config.data_dir()
-    assert d == tmp_path / ".local/share/brain-vocal"
+    assert d == tmp_path / ".local/share/paul-voice"
     assert stat.S_IMODE(d.stat().st_mode) == 0o700

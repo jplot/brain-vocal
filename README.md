@@ -1,4 +1,4 @@
-# brain-vocal
+# paul-voice
 
 A full-duplex voice conversation in French or English, in the terminal. It answers small questions itself and hands the rest to Claude Code agents. Its memory is [paul](https://github.com/jplot/brain).
 
@@ -7,7 +7,7 @@ You can cut the voice off by speaking, without headphones: macOS echo cancellati
 ## Requirements
 
 - macOS on Apple Silicon: speech recognition runs on MLX.
-- `uv`, `claude`, `paul` (0.1.6 or later), `git`, and the Xcode command line tools (`swiftc`). brain-vocal checks them when it starts, and gives the command that installs what is missing.
+- `uv`, `claude`, `paul` (0.1.6 or later), `git`, and the Xcode command line tools (`swiftc`). paul-voice checks them when it starts, and gives the command that installs what is missing.
 
 ## Install
 
@@ -20,7 +20,7 @@ The first run downloads the speech models (Kyutai `stt-1b-en_fr`, Pocket TTS) an
 ## Use
 
 ```
-brain-vocal                 talk; Ctrl+C stops
+paul-voice                  talk; Ctrl+C stops
   --headphones              no echo cancellation, keeps listening while the voice speaks
   --no-aec                  no echo cancellation: the microphone is muted while the voice speaks
   --silence 0.8             seconds without a new word before a sentence ending with a period is sent
@@ -35,10 +35,10 @@ For now, agents only read: files, repositories, and past conversations through `
 
 ## Configuration
 
-Optional, in `~/.local/share/brain-vocal/config.toml`:
+Optional, in `~/.local/share/paul-voice/config.toml`:
 
 ```toml
-voice = "~/.local/share/brain-vocal/my-voice.safetensors"
+voice = "~/.local/share/paul-voice/my-voice.safetensors"
 vocabulary = ["worktree"]          # words the transcription gets wrong
 language = "fr"                    # fr or en, instead of the system language
 ```

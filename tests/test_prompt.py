@@ -1,6 +1,6 @@
 from datetime import date
 
-from brain_vocal import prompt
+from paul_voice import prompt
 
 
 def test_system_carries_what_it_was_given():

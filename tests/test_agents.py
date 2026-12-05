@@ -1,7 +1,7 @@
 import stat
 import subprocess
 
-from brain_vocal import agents
+from paul_voice import agents
 
 
 def test_folder_of_a_known_repository(monkeypatch, tmp_path):

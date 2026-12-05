@@ -1,6 +1,6 @@
 import shutil
 
-from brain_vocal import paul
+from paul_voice import paul
 
 XCODE = "xcode-select --install"
 INSTALL = {

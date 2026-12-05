@@ -1,6 +1,6 @@
 import pytest
 
-from brain_vocal import paul
+from paul_voice import paul
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-from brain_vocal import lang
+from paul_voice import lang
 
 
 def test_option_wins_over_configuration_and_system():

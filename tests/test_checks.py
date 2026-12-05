@@ -1,6 +1,6 @@
 import pytest
 
-from brain_vocal import checks, main
+from paul_voice import checks, main
 
 XCODE = "xcode-select --install"
 
@@ -56,7 +56,7 @@ def test_an_unreadable_paul_version_does_not_block(bin_dir):
     assert checks.missing(aec=True) == []
 
 
-def test_brain_vocal_says_what_is_missing_and_stops(bin_dir, monkeypatch, tmp_path, capsys):
+def test_paul_voice_says_what_is_missing_and_stops(bin_dir, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
     all_tools(bin_dir)
     (bin_dir / "paul").unlink()
@@ -64,7 +64,7 @@ def test_brain_vocal_says_what_is_missing_and_stops(bin_dir, monkeypatch, tmp_pa
         main.main(["--language", "en"])
     assert stop.value.code == 1
     out = capsys.readouterr().out
-    assert "brain-vocal needs" in out
+    assert "paul-voice needs" in out
     assert "  paul: claude plugin marketplace add jplot/brain && claude plugin install paul@jplot" in out
     assert "next Claude Code session" in out
 

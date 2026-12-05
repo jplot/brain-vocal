@@ -1,6 +1,6 @@
 import os
 
-from brain_vocal import audio
+from paul_voice import audio
 
 
 def fake_compiler(tmp_path):

@@ -13,13 +13,13 @@ from importlib import resources
 
 import numpy as np
 
-from brain_vocal import agents, audio, checks, config, journal, lang, paul, prompt, stream, turns
+from paul_voice import agents, audio, checks, config, journal, lang, paul, prompt, stream, turns
 
 STEP = turns.STEP
 
 
 def parse(argv=None):
-    p = argparse.ArgumentParser(prog="brain-vocal", description="Talk with Claude in French or English; Ctrl+C stops.")
+    p = argparse.ArgumentParser(prog="paul-voice", description="Talk with Claude in French or English; Ctrl+C stops.")
     p.add_argument("--headphones", action="store_true", help="no echo cancellation, keeps listening while the voice speaks")
     p.add_argument("--no-aec", action="store_true", help="no macOS echo cancellation: the microphone is muted while the voice speaks")
     p.add_argument("--silence", type=float, default=0.8, help="seconds without a new word before a sentence ending with a period is sent")
@@ -81,10 +81,10 @@ class Conversation:
         if self.aec:
             if not fifo.exists():
                 os.mkfifo(fifo, 0o600)
-            with resources.as_file(resources.files("brain_vocal") / "audio.swift") as src:
+            with resources.as_file(resources.files("paul_voice") / "audio.swift") as src:
                 program = audio.build(src, self.cfg.data / "audio")
             self.audio = subprocess.Popen([str(program), str(fifo)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, process_group=0)
-        with resources.as_file(resources.files("brain_vocal") / "voice.py") as script:
+        with resources.as_file(resources.files("paul_voice") / "voice.py") as script:
             cmd = ["uv", "run", "--quiet", "--script", str(script), "--voice", self.args.voice or self.cfg.voice or self.t["voice"], "--language", self.t["model"]]
         cmd += (["--wav", self.args.wav] if self.args.wav else []) + (["--fifo", str(fifo)] if self.aec else [])
         self.voice = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, process_group=0)
@@ -258,7 +258,7 @@ class Conversation:
 
     def listen(self):
         print(self.t["loading_ear"], flush=True)
-        from brain_vocal import ear as ear_module
+        from paul_voice import ear as ear_module
 
         ear = ear_module.Ear()
         blocks = self.blocks(ear_module)

@@ -13,7 +13,7 @@ class Config:
 
 
 def data_dir() -> Path:
-    d = Path.home() / ".local/share/brain-vocal"
+    d = Path.home() / ".local/share/paul-voice"
     d.mkdir(mode=0o700, parents=True, exist_ok=True)
     return d
 

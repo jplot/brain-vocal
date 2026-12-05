@@ -1,5 +1,5 @@
 [project]
-name = "brain-vocal"
+name = "paul-voice"
 version = "0.1.0"
 description = "A full-duplex voice conversation that hands work to Claude Code agents"
 readme = "README.md"
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-brain-vocal = "brain_vocal.main:main"
+paul-voice = "paul_voice.main:main"
 
 [build-system]
 requires = ["hatchling"]

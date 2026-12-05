@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from brain_vocal import agents, main, paul, stream
+from paul_voice import agents, main, paul, stream
 
 
 class FakeVoice:

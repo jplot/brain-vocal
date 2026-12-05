@@ -2,7 +2,7 @@ import subprocess
 import uuid
 from pathlib import Path
 
-from brain_vocal import lang, paul
+from paul_voice import lang, paul
 
 READ = ["Read", "Grep", "Glob", "Bash(paul search *)", "Bash(paul souvenirs *)", "Bash(paul session *)", "Bash(paul day *)",
         "Bash(paul subjects *)", "Bash(git log *)", "Bash(git status *)", "Bash(git diff *)", "Bash(git show *)", "Bash(gh pr view *)"]

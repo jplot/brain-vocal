@@ -1,7 +1,7 @@
 import json
 import re
 
-from brain_vocal.journal import Journal
+from paul_voice.journal import Journal
 
 
 def lines(path):

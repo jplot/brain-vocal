@@ -1,4 +1,4 @@
-from brain_vocal.turns import Sentence
+from paul_voice.turns import Sentence
 
 
 def block_of_end(pieces, vad, blocks=60):

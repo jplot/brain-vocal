@@ -1,4 +1,4 @@
-from brain_vocal import stream
+from paul_voice import stream
 
 
 def test_partial_field_waits_for_whole_characters():
