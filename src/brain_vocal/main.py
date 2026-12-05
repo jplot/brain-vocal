@@ -13,19 +13,20 @@ from importlib import resources
 
 import numpy as np
 
-from brain_vocal import agents, audio, config, journal, paul, prompt, stream, turns
+from brain_vocal import agents, audio, config, journal, lang, paul, prompt, stream, turns
 
 STEP = turns.STEP
 
 
 def parse(argv=None):
-    p = argparse.ArgumentParser(prog="brain-vocal", description="Talk with Claude in French; Ctrl+C stops.")
+    p = argparse.ArgumentParser(prog="brain-vocal", description="Talk with Claude in French or English; Ctrl+C stops.")
     p.add_argument("--headphones", action="store_true", help="no echo cancellation, keeps listening while the voice speaks")
     p.add_argument("--no-aec", action="store_true", help="no macOS echo cancellation: the microphone is muted while the voice speaks")
     p.add_argument("--silence", type=float, default=0.8, help="seconds without a new word before a sentence ending with a period is sent")
     p.add_argument("--silence-incomplete", type=float, default=2.5,
                    help="seconds before a sentence without a final period is sent: at 2 s, a first try split \"accès à la\" from \"mémoire\"")
-    p.add_argument("--voice", help="estelle, or the path of an exported voice (default: config.toml, then estelle)")
+    p.add_argument("--voice", help="a Pocket TTS voice, or the path of an exported voice (default: config.toml, then estelle or alba)")
+    p.add_argument("--language", choices=["fr", "en"], help="language of the conversation (default: config.toml, then the system language)")
     p.add_argument("--file", help="test: reads this 24 kHz WAV instead of the microphone")
     p.add_argument("--wav", help="test: writes the voice to this file")
     return p.parse_args(argv)
@@ -46,8 +47,10 @@ class Conversation:
     def __init__(self, args):
         self.args = args
         self.cfg = config.load()
+        self.lang = lang.resolve(args.language, self.cfg.language, os.environ)
+        self.t = lang.TEXT[self.lang]
         self.session = str(uuid.uuid4())
-        self.journal = journal.Journal(journal.default_path(), self.session)
+        self.journal = journal.Journal(journal.default_path(), self.session, self.t["title"])
         self.aec = not (args.headphones or args.no_aec or args.file)
         self.barge_in = self.aec or args.headphones
         self.speaking = threading.Event()
@@ -72,16 +75,16 @@ class Conversation:
                 program = audio.build(src, self.cfg.data / "audio")
             self.audio = subprocess.Popen([str(program), str(fifo)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, process_group=0)
         with resources.as_file(resources.files("brain_vocal") / "voice.py") as script:
-            cmd = ["uv", "run", "--quiet", "--script", str(script), "--voice", self.args.voice or self.cfg.voice]
+            cmd = ["uv", "run", "--quiet", "--script", str(script), "--voice", self.args.voice or self.cfg.voice or self.t["voice"], "--language", self.t["model"]]
         cmd += (["--wav", self.args.wav] if self.args.wav else []) + (["--fifo", str(fifo)] if self.aec else [])
         self.voice = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, process_group=0)
-        print("Chargement de la voix…", flush=True)
+        print(self.t["loading_voice"], flush=True)
         ready = threading.Event()
         threading.Thread(target=self.voice_events, args=(ready,), daemon=True).start()
         if self.audio:
             threading.Thread(target=self.audio_events, daemon=True).start()
         if not wait_ready(ready, [p for p in (self.voice, self.audio) if p]):
-            raise SystemExit("La voix n'a pas démarré : vérifie la voix de config.toml, l'accès au micro et le réseau au premier lancement.")
+            raise SystemExit(self.t["voice_failed"])
 
     def voice_events(self, ready):
         for line in self.voice.stdout:
@@ -93,7 +96,7 @@ class Conversation:
                 ready.set()
             elif e["ev"] == "first_sound" and e.get("id") in self.sent_at:
                 delay = time.monotonic() - self.sent_at.pop(e["id"])
-                show(f"   [premier mot entendu {delay:.1f} s après la fin de ta phrase]")
+                show(self.t["first_word"].format(delay=delay))
             elif e["ev"] == "empty" and not self.aec:
                 self.speech_end = time.monotonic()
                 self.speaking.clear()
@@ -118,9 +121,9 @@ class Conversation:
             self.audio.stdin.flush()
 
     def start_interlocutor(self):
-        system = prompt.system(paul.first_name(), date.today(), paul.subjects(), self.cfg.vocabulary)
+        system = prompt.system(paul.first_name(), date.today(), paul.subjects(), self.cfg.vocabulary, self.lang)
         cmd = ["claude", "-p", "--safe-mode", "--model", "haiku", "--tools", "", "--no-session-persistence", "--input-format", "stream-json",
-               "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--system-prompt", system]
+               "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--system-prompt", system, "--settings", lang.settings(self.lang)]
         self.chat = subprocess.Popen(cmd, cwd=self.cfg.data, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      text=True, bufsize=1)
         threading.Thread(target=self.answer, daemon=True).start()
@@ -136,7 +139,7 @@ class Conversation:
             ident = next(self.ids)
             if kind == "user":
                 self.sent_at[ident] = ended_at
-                message = prompt.user_turn(text, paul.memo(text, self.session, self.cfg.data))
+                message = prompt.user_turn(text, paul.memo(text, self.session, self.cfg.data), self.lang)
             try:
                 self.chat.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": message}}) + "\n")
                 self.chat.stdin.flush()
@@ -169,8 +172,8 @@ class Conversation:
             if turn["cancelled"]:
                 continue
             if final.get("action") == "delegate" and kind == "user":
-                self.speak("Je m'en occupe.", ident, turn)
-                self.journal.write("claude", "Je m'en occupe.")
+                self.speak(self.t["on_it"], ident, turn)
+                self.journal.write("claude", self.t["on_it"])
                 threading.Thread(target=self.delegate, args=(str(final.get("task") or text), final.get("model"), final.get("subject")),
                                  daemon=True).start()
                 continue
@@ -184,7 +187,7 @@ class Conversation:
             if turn["cancelled"]:
                 return
             self.waiting = None
-            show("Réponse : " + text)
+            show(self.t["answer"] + text)
             self.say(text, ident)
 
     def post(self, kind, text, message, ended_at=0.0):
@@ -193,7 +196,7 @@ class Conversation:
         return turn
 
     def interlocutor_gone(self):
-        show("   [l'interlocuteur s'est arrêté]")
+        show(self.t["gone"])
         self.stopped.set()
 
     def delegate(self, task, model, subject):
@@ -201,16 +204,16 @@ class Conversation:
         with self.lock:
             self.agents_running += 1
         try:
-            show(f"   [agent {model} lancé, session {session} : {task[:90]}]")
-            self.journal.write("tool", f"Agent {model} lancé (session {session}) : {task}")
+            show(self.t["agent_started"].format(model=model, session=session, task=task[:90]))
+            self.journal.write("tool", self.t["agent_started_journal"].format(model=model, session=session, task=task))
             t0 = time.monotonic()
             try:
-                result = agents.run(task, model, agents.folder(subject, self.cfg.data), session)
+                result = agents.run(task, model, agents.folder(subject, self.cfg.data), session, self.lang)
             except OSError as e:
-                result = f"L'agent a échoué : {e}"
-            show(f"   [agent {model} terminé en {time.monotonic() - t0:.0f} s, session {session}]")
-            self.journal.write("tool", f"Résultat de l'agent (session {session}) : {result}")
-            self.post("agent", result, prompt.agent_turn(task, result))
+                result = self.t["agent_failed"].format(error=e)
+            show(self.t["agent_done"].format(model=model, seconds=time.monotonic() - t0, session=session))
+            self.journal.write("tool", self.t["agent_result_journal"].format(session=session, result=result))
+            self.post("agent", result, prompt.agent_turn(task, result, self.lang))
         finally:
             with self.lock:
                 self.agents_running -= 1
@@ -244,20 +247,20 @@ class Conversation:
         return blocks
 
     def listen(self):
-        print("Chargement de l'oreille…", flush=True)
+        print(self.t["loading_ear"], flush=True)
         from brain_vocal import ear as ear_module
 
         ear = ear_module.Ear()
         blocks = self.blocks(ear_module)
-        print("\nJe t'écoute." + (" Tu peux me couper la parole." if self.barge_in else " Je ne t'entends pas pendant que je parle.")
-              + " Ctrl+C pour arrêter.\n", flush=True)
+        print("\n" + self.t["listening"] + (self.t["barge_in"] if self.barge_in else self.t["no_barge_in"])
+              + self.t["ctrl_c"] + "\n", flush=True)
         while not self.stopped.is_set() and (block := blocks.get()) is not None:
             if not self.barge_in and (self.speaking.is_set() or time.monotonic() - self.speech_end < 0.3):
                 block = ear_module.SILENCE
             piece, vad = ear.step(block)
             if piece:
                 self.on_piece(piece)
-            print("\r\033[KToi : " + (self.sentence.pending() + (piece or ""))[-110:], end="", flush=True)
+            print("\r\033[K" + self.t["you"] + (self.sentence.pending() + (piece or ""))[-110:], end="", flush=True)
             if (text := self.sentence.step(piece, vad)) is not None:
                 self.on_sentence(text)
 
@@ -274,10 +277,10 @@ class Conversation:
                 self.turn["cancelled"] = True
                 self.stop_voice()
                 self.speaking.clear()
-                show("   [tu m'as coupé]")
+                show(self.t["cut"])
 
     def on_sentence(self, text):
-        show("Toi : " + text)
+        show(self.t["you"] + text)
         self.journal.write("user", text)
         turn = self.post("user", text, text, time.monotonic() - self.sentence.last_silence)
         with self.lock:
@@ -302,7 +305,7 @@ class Conversation:
             self.audio.stdin.close()
             self.audio.wait(timeout=5)
         self.chat.terminate()
-        print("\nAu revoir.")
+        print("\n" + self.t["bye"])
 
 
 def main(argv=None):

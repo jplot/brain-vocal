@@ -10,7 +10,7 @@ def lines(path):
 
 def test_journal_lines(tmp_path):
     path = tmp_path / "journals/vocal.jsonl"
-    j = Journal(path, "s-1")
+    j = Journal(path, "s-1", "Conversation vocale")
     j.write("user", "bonjour")
     j.write("claude", "salut")
     got = lines(path)
@@ -24,7 +24,7 @@ def test_journal_lines(tmp_path):
 
 def test_journal_appends(tmp_path):
     path = tmp_path / "vocal.jsonl"
-    Journal(path, "s-1").write("user", "un")
-    Journal(path, "s-2").write("user", "deux")
+    Journal(path, "s-1", "t").write("user", "un")
+    Journal(path, "s-2", "t").write("user", "deux")
     assert [l["text"] for l in lines(path)] == ["un", "deux"]
     assert len({l["id"] for l in lines(path)}) == 2

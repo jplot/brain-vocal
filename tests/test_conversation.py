@@ -75,6 +75,9 @@ def until(condition, timeout=5):
 def conv(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PAUL_HOME", str(tmp_path / "paul"))
+    monkeypatch.delenv("LC_ALL", raising=False)
+    monkeypatch.delenv("LC_MESSAGES", raising=False)
+    monkeypatch.setenv("LANG", "fr_FR.UTF-8")
     monkeypatch.setattr(paul, "memo", lambda *a: "")
     monkeypatch.setattr(agents, "folder", lambda subject, data: tmp_path)
 
@@ -191,3 +194,61 @@ def test_closing_while_the_voice_speaks_stops_it(conv):
     c.speaking.set()
     c.close()
     assert c.voice.lines == [{"stop": True}]
+
+
+def test_a_conversation_in_english(conv, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(agents, "run", lambda *a, **k: "the orchard is pruned")
+
+    class Delegating(FakeChat):
+        def write(self, line):
+            self.sent.append(json.loads(line)["message"]["content"])
+            text = '{"action": "delegate", "model": "haiku", "subject": null, "task": "check the orchard"}' if len(self.sent) == 1 else '{"action": "reply", "text": "Done."}'
+            threading.Timer(0, self.answer, args=(text,)).start()
+
+    chat = Delegating()
+    c = conv(chat, "--language", "en")
+    c.on_sentence("check the orchard")
+    until(lambda: len(chat.sent) == 2)
+    assert chat.sent[1].startswith("Agent result")
+    until(lambda: "Done." in c.voice.said())
+    assert c.voice.said()[0] == "On it."
+    assert {l["title"] for l in journal(tmp_path)} == {"Voice conversation"}
+    shown = capsys.readouterr().out
+    assert "You: check the orchard" in shown and "Toi" not in shown
+
+
+def test_the_voice_follows_the_language(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+    monkeypatch.delenv("LC_ALL", raising=False)
+    monkeypatch.delenv("LC_MESSAGES", raising=False)
+    started, real = [], subprocess.Popen
+
+    def popen(cmd, **kw):
+        started.append(cmd)
+        return real(["sh", "-c", 'echo \'{"ev": "ready"}\'; cat >/dev/null'], **kw)
+
+    monkeypatch.setattr(main.subprocess, "Popen", popen)
+    c = main.Conversation(main.parse(["--headphones"]))
+    c.start_voice()
+    c.voice.kill()
+    cmd = started[0]
+    assert cmd[cmd.index("--language") + 1] == "english"
+    assert cmd[cmd.index("--voice") + 1] == "alba"
+
+
+def test_claude_is_told_the_language(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(paul, "first_name", lambda: "")
+    monkeypatch.setattr(paul, "subjects", lambda: "")
+    started, real = [], subprocess.Popen
+
+    def popen(cmd, **kw):
+        started.append(cmd)
+        return real(["cat"], **kw)
+
+    monkeypatch.setattr(main.subprocess, "Popen", popen)
+    c = main.Conversation(main.parse(["--language", "en"]))
+    c.start_interlocutor()
+    c.chat.kill()
+    assert json.loads(started[0][started[0].index("--settings") + 1]) == {"language": "English"}

@@ -1,6 +1,6 @@
 # brain-vocal
 
-A full-duplex voice conversation in French, in the terminal. It answers small questions itself and hands the rest to Claude Code agents. Its memory is [paul](https://github.com/jplot/brain).
+A full-duplex voice conversation in French or English, in the terminal. It answers small questions itself and hands the rest to Claude Code agents. Its memory is [paul](https://github.com/jplot/brain).
 
 You can cut the voice off by speaking, without headphones: macOS echo cancellation keeps the voice out of the microphone.
 
@@ -26,6 +26,7 @@ brain-vocal                 talk; Ctrl+C stops
   --silence 0.8             seconds without a new word before a sentence ending with a period is sent
   --silence-incomplete 2.5  seconds before a sentence without a final period is sent
   --voice estelle           a Pocket TTS voice, or the path of an exported voice
+  --language fr             fr or en; by default, the system language (LC_ALL, LC_MESSAGES, LANG), English if it is neither
   --file <wav>              test: reads a 24 kHz WAV instead of the microphone
   --wav <wav>               test: writes the voice to a file
 ```
@@ -39,7 +40,10 @@ Optional, in `~/.local/share/brain-vocal/config.toml`:
 ```toml
 voice = "~/.local/share/brain-vocal/my-voice.safetensors"
 vocabulary = ["worktree"]          # words the transcription gets wrong
+language = "fr"                    # fr or en, instead of the system language
 ```
+
+Without `voice`, the default voice is `estelle` in French and `alba` in English. A voice exported with the French model has not been tried in English.
 
 ## Memory
 

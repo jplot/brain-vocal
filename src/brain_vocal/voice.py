@@ -16,6 +16,7 @@ import numpy as np
 parser = argparse.ArgumentParser()
 parser.add_argument("--wav", help="writes to this file instead of playing")
 parser.add_argument("--voice", default="estelle")
+parser.add_argument("--language", default="french")
 parser.add_argument("--fifo", help="sends the sound to the audio program instead of playing it")
 args = parser.parse_args()
 
@@ -26,7 +27,7 @@ def event(name, **data):
 
 from pocket_tts import TTSModel
 
-model = TTSModel.load_model(language="french")
+model = TTSModel.load_model(language=args.language)
 state = model.get_state_for_audio_prompt(args.voice)
 rate = model.sample_rate
 
