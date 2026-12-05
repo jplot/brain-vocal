@@ -61,7 +61,7 @@ Thread.detachNewThread {
         if samples == 0 { continue }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format24, frameCapacity: AVAudioFrameCount(samples)) else { continue }
         buffer.frameLength = AVAudioFrameCount(samples)
-        rest.withUnsafeBytes { memcpy(buffer.floatChannelData![0], $0.baseAddress!, samples * 4) }
+        _ = rest.withUnsafeBytes { memcpy(buffer.floatChannelData![0], $0.baseAddress!, samples * 4) }
         rest.removeFirst(samples * 4)
         let g = state.sync { () -> Int in
             pending += 1
