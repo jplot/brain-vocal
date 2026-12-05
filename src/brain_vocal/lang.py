@@ -40,6 +40,9 @@ TEXT = {
         "cut": "   [tu m'as coupé]",
         "you": "Toi : ",
         "bye": "Au revoir.",
+        "missing": "brain-vocal a besoin de ce qui suit ; installe-le, puis relance :",
+        "item": "  {tools} : {command}",
+        "paul_note": "La commande paul apparaît dans ~/.local/bin au lancement suivant de Claude Code.",
     },
     "en": {
         "model": "english",
@@ -65,5 +68,8 @@ TEXT = {
         "cut": "   [you interrupted me]",
         "you": "You: ",
         "bye": "Goodbye.",
+        "missing": "brain-vocal needs the following; install it, then start again:",
+        "item": "  {tools}: {command}",
+        "paul_note": "The paul command appears in ~/.local/bin at the next Claude Code session.",
     },
 }

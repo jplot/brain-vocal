@@ -13,7 +13,7 @@ from importlib import resources
 
 import numpy as np
 
-from brain_vocal import agents, audio, config, journal, lang, paul, prompt, stream, turns
+from brain_vocal import agents, audio, checks, config, journal, lang, paul, prompt, stream, turns
 
 STEP = turns.STEP
 
@@ -65,6 +65,16 @@ class Conversation:
         self.sentence = turns.Sentence(args.silence, args.silence_incomplete)
         self.ids = itertools.count(1)
         self.audio = None
+
+    def check(self):
+        if not (missing := checks.missing(self.aec)):
+            return
+        print(self.t["missing"])
+        for tools, command in missing:
+            print(self.t["item"].format(tools=tools, command=command))
+        if any(tools.startswith("paul") for tools, _ in missing):
+            print(self.t["paul_note"])
+        raise SystemExit(1)
 
     def start_voice(self):
         fifo = self.cfg.data / "playback.fifo"
@@ -310,6 +320,7 @@ class Conversation:
 
 def main(argv=None):
     c = Conversation(parse(argv))
+    c.check()
     c.start_voice()
     c.start_interlocutor()
     try:

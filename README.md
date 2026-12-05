@@ -7,7 +7,7 @@ You can cut the voice off by speaking, without headphones: macOS echo cancellati
 ## Requirements
 
 - macOS on Apple Silicon: speech recognition runs on MLX.
-- `uv`, `claude`, `paul` (0.1.6 or later), `git`, and the Xcode command line tools (`swiftc`).
+- `uv`, `claude`, `paul` (0.1.6 or later), `git`, and the Xcode command line tools (`swiftc`). brain-vocal checks them when it starts, and gives the command that installs what is missing.
 
 ## Install
 
